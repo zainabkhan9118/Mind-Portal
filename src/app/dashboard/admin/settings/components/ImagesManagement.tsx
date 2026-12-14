@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Upload, Trash2, Image as ImageIcon, Loader2 } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { fetchAllPages } from "@/lib/api/fetchAll";
 
 interface GalleryImage {
     id: number;
@@ -22,12 +23,10 @@ const ImagesManagement: React.FC = () => {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
-        apiClient
-            .get<{ results: GalleryImage[] } | GalleryImage[]>("admin/media/images/", { params: { media_type: 'image', size: 100 } })
-            .then((res) => {
-                const data = res.data;
-                setImages(Array.isArray(data) ? data : (data.results ?? []));
-            })
+        fetchAllPages((page, size) => apiClient
+            .get<{ results: GalleryImage[]; count?: number; pages_count?: number; next?: string | null } | GalleryImage[]>("admin/media/images/", { params: { media_type: 'image', page, size } })
+            .then(res => res.data))
+            .then(setImages)
             .catch((err) => {
                 // 404 means endpoint not deployed yet — show empty state silently
                 if (err?.response?.status !== 404) {

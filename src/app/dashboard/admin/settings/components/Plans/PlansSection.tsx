@@ -6,6 +6,7 @@ import { getApiErrorMessage } from "@/lib/api/errors";
 import type { SubscriptionPlan } from "@/lib/api/types";
 import { ConfirmDeleteModal } from "@/components/ui/modal/ConfirmDeleteModal";
 import PlanFormModal, { planFeatures } from "./PlanFormModal";
+import { fetchAllPages } from "@/lib/api/fetchAll";
 
 const money = (amount: string | null | undefined, currency?: string) =>
     amount != null && amount !== "" ? `${currency?.toUpperCase() === "EUR" ? "€" : currency?.toUpperCase() === "USD" || !currency ? "$" : `${currency} `}${amount}` : null;
@@ -24,8 +25,8 @@ const PlansSection: React.FC<{ className?: string }> = ({ className }) => {
     const load = useCallback(() => {
         setIsLoading(true);
         setLoadError(null);
-        monetizationApi.getPlans({ size: 50 })
-            .then(res => setPlans(res.results ?? []))
+        fetchAllPages((page, size) => monetizationApi.getPlans({ page, size }))
+            .then(setPlans)
             .catch(err => setLoadError(getApiErrorMessage(err, "Could not load subscription plans.")))
             .finally(() => setIsLoading(false));
     }, []);

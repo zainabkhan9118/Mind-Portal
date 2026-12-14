@@ -23,6 +23,11 @@ import SearchInput from "./components/SearchInput";
 import BulkDeleteBar from "./components/BulkDeleteBar";
 import { useBulkDelete } from "./components/useBulkDelete";
 import { ConfirmDeleteModal } from "@/components/ui/modal/ConfirmDeleteModal";
+import { fetchAllPages } from "@/lib/api/fetchAll";
+
+// Load every group / session (not just the first 100), so search, select-all and bulk delete cover them all
+const fetchAllGroups = () => fetchAllPages((page, size) => communityApi.getGroups({ page, size }));
+const fetchAllSessions = () => fetchAllPages((page, size) => communityApi.getSessions({ page, size, ordering: "-participants_count" }));
 
 const TOP_N = 10;
 
@@ -43,27 +48,27 @@ export default function CommunityPage() {
             communityApi.getDashboard(),
             communityApi.getGrowth("weekly"),
             communityApi.getEngagement("weekly"),
-            communityApi.getGroups({ size: 100 }),
+            fetchAllGroups(),
             communityApi.getPosts({ size: 5 }),
-            communityApi.getSessions({ size: 100, ordering: "-participants_count" }),
+            fetchAllSessions(),
         ])
             .then(([dash, grow, eng, grps, posts, sess]) => {
                 setDashboard(dash);
                 setGrowth(grow);
                 setEngagementData(eng);
-                setGroups(grps.results);
+                setGroups(grps);
                 setRecentPosts(posts.results);
-                setSessions(sess.results);
+                setSessions(sess);
             })
             .catch(console.error);
     }, []);
 
     // Re-fetch after deletes so the tables reflect the server
     const reloadGroups = React.useCallback(() => {
-        communityApi.getGroups({ size: 100 }).then(r => setGroups(r.results)).catch(console.error);
+        fetchAllGroups().then(setGroups).catch(console.error);
     }, []);
     const reloadSessions = React.useCallback(() => {
-        communityApi.getSessions({ size: 100, ordering: "-participants_count" }).then(r => setSessions(r.results)).catch(console.error);
+        fetchAllSessions().then(setSessions).catch(console.error);
     }, []);
 
     const groupBulk = useBulkDelete({

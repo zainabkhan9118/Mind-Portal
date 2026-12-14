@@ -17,8 +17,8 @@ import CreateSubCategoryModal from "./CreateSubCategoryModal";
 import ManageSubCategoriesModal from "./ManageSubCategoriesModal";
 import { contentApi } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import apiClient from "@/lib/api/axiosInstance";
 import type { AdminCategory, AdminState, AdminEffect, SubCategory, ContentType } from "@/lib/api/types";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 interface Goal {
     id: number;
@@ -110,17 +110,14 @@ const AddMusicModal: React.FC<AddMusicModalProps> = ({
 
     // Fetch goals, states, and effects once
     useEffect(() => {
-        apiClient
-            .get<{ results: Goal[] }>("explore/goals/", { params: { size: 100 } })
-            .then((res) => setGoalsList(res.data.results ?? []))
+        fetchAllGoals<Goal>()
+            .then(setGoalsList)
             .catch(() => {});
-        contentApi.states
-            .list({ size: 100 })
-            .then((res) => setStatesList(res.results ?? []))
+        fetchAllPages((page, size) => contentApi.states.list({ page, size }))
+            .then(setStatesList)
             .catch(() => {});
-        contentApi.effects
-            .list({ size: 100 })
-            .then((res) => setEffectsList(res.results ?? []))
+        fetchAllPages((page, size) => contentApi.effects.list({ page, size }))
+            .then(setEffectsList)
             .catch(() => {});
     }, []);
 
@@ -135,9 +132,7 @@ const AddMusicModal: React.FC<AddMusicModalProps> = ({
         setIsLoadingSubCategories(true);
         Promise.all(
             categoryIds.map((catId) =>
-                contentApi.subCategories
-                    .list({ type: contentTypeForApi, category: catId, size: 100 })
-                    .then((res) => res.results ?? [])
+                fetchAllPages((page, size) => contentApi.subCategories.list({ type: contentTypeForApi, category: catId, page, size }))
                     .catch(() => [])
             ),
         )

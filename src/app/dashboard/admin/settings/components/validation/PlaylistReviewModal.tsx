@@ -9,6 +9,7 @@ import contentApi from "@/lib/api/contentApi";
 import usersApi from "@/lib/api/usersApi";
 import type { ContentVisibility, UserSearchResult, AdminCategory, ContentType } from "@/lib/api/types";
 import { isPastDateTime, nowLocalTime, todayLocal } from "@/lib/dates";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 const KIND_META: Record<string, { label: string; categoryType: ContentType; categoryField: string; icon: typeof Music2 }> = {
     "music": { label: "Music", categoryType: "music", categoryField: "music_category", icon: Music2 },
@@ -72,9 +73,8 @@ const PlaylistReviewModal: React.FC<PlaylistReviewModalProps> = ({ isOpen, onClo
         if (!isOpen || !item) return;
         setSelectedCategoryIds(item.categoryIds ?? []);
         setIsLoadingCategories(true);
-        contentApi.categories
-            .list({ type: KIND_META[item.contentKind ?? "music"].categoryType, size: 100 })
-            .then((res) => setCategoryOptions(res.results ?? []))
+        fetchAllPages((page, size) => contentApi.categories.list({ type: KIND_META[item.contentKind ?? "music"].categoryType, page, size }))
+            .then(setCategoryOptions)
             .catch(() => setCategoryOptions([]))
             .finally(() => setIsLoadingCategories(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps

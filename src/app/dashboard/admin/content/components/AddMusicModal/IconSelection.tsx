@@ -22,6 +22,7 @@ import {
     X,
     Image as ImageIcon,
 } from "lucide-react";
+import { fetchAllPages } from "@/lib/api/fetchAll";
 
 interface LibraryIcon {
     id: number;
@@ -155,12 +156,10 @@ const IconSelection: React.FC<IconSelectionProps> = ({
         if (libraryIcons.length > 0) return;
         setIsLoadingLibrary(true);
         try {
-            const res = await apiClient.get<{ results?: LibraryIcon[] } | LibraryIcon[]>(
+            setLibraryIcons(await fetchAllPages((page, size) => apiClient.get<{ results?: LibraryIcon[]; count?: number; pages_count?: number; next?: string | null } | LibraryIcon[]>(
                 "admin/media/images/",
-                { params: { media_type: "icon", size: 50 } }
-            );
-            const data = res.data;
-            setLibraryIcons(Array.isArray(data) ? data : (data.results ?? []));
+                { params: { media_type: "icon", page, size } }
+            ).then(res => res.data)));
         } catch {
             // silently fail — library shows empty
         } finally {

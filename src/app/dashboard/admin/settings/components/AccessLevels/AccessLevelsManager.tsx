@@ -7,6 +7,7 @@ import type { AccessLevel } from "@/lib/api/types";
 import { ConfirmDeleteModal } from "@/components/ui/modal/ConfirmDeleteModal";
 import AccessLevelFormModal from "./AccessLevelFormModal";
 import AccessLevelMembersModal from "./AccessLevelMembersModal";
+import { fetchAllPages } from "@/lib/api/fetchAll";
 
 const formatDate = (iso?: string | null) =>
     iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "No end date";
@@ -34,8 +35,8 @@ const AccessLevelsManager: React.FC = () => {
     const load = useCallback(() => {
         setIsLoading(true);
         setLoadError(null);
-        accessLevelsApi.list({ size: 200, ordering: "name", search: search.trim() || undefined })
-            .then(res => setLevels(res.results ?? []))
+        fetchAllPages((page, size) => accessLevelsApi.list({ page, size, ordering: "name", search: search.trim() || undefined }))
+            .then(setLevels)
             .catch(err => setLoadError(getApiErrorMessage(err, "Could not load access levels.")))
             .finally(() => setIsLoading(false));
     }, [search]);

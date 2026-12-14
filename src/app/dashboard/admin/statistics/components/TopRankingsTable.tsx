@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, TrendingUp, TrendingDown, Music, Wind, TreePine, Headphones } from 'lucide-react';
 import analyticsApi from '@/lib/api/analyticsApi';
 import type { PlaysByContent, AnalyticsContentType, AnalyticsParams } from '@/lib/api/types';
+import { fetchAllPages } from "@/lib/api/fetchAll";
 
 const PAGE_SIZE = 10;
 
@@ -82,8 +83,9 @@ const TopRankingsTable: React.FC<TopRankingsTableProps> = ({ dateParams, searchT
 
     useEffect(() => {
         setIsLoading(true);
-        analyticsApi.getPlaysByContent({ size: 500, ...dateParams })
-            .then((res) => setAllData(res.results ?? []))
+        // All pages: type/search filtering and paging happen client-side
+        fetchAllPages((page, size) => analyticsApi.getPlaysByContent({ ...dateParams, page, size }), { pageSize: 500 })
+            .then(setAllData)
             .catch(console.error)
             .finally(() => setIsLoading(false));
     }, [dateParams?.start_date, dateParams?.end_date, (dateParams?.content_type ?? []).join(','), dateParams?.category, dateParams?.sub_category, dateParams?.goal]); // eslint-disable-line react-hooks/exhaustive-deps

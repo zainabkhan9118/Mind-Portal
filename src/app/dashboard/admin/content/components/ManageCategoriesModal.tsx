@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/modal";
 import { X, Plus, Pencil, Trash2, Check, Loader2 } from "lucide-react";
 import { contentApi } from "@/lib/api";
 import type { AdminCategory } from "@/lib/api/types";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 interface Props {
     isOpen: boolean;
@@ -36,8 +37,7 @@ const ManageCategoriesModal: React.FC<Props> = ({ isOpen, onClose, activeTab, on
         setIsLoading(true);
         setError(null);
         try {
-            const res = await contentApi.categories.list({ size: 100, type: contentType as never });
-            setCategories(res.results);
+            setCategories(await fetchAllPages((page, size) => contentApi.categories.list({ page, size, type: contentType as never })));
         } catch {
             setError("Failed to load categories.");
         } finally {

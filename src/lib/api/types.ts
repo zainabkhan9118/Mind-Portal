@@ -291,6 +291,7 @@ export interface SubCategoryListParams {
     type: ContentType;
     category?: number;
     size?: number;
+    page?: number;
 }
 
 // Sub-resources

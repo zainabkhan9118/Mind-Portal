@@ -21,6 +21,7 @@ import BulkActionBar, { type BulkAction } from "./components/BulkActionBar";
 import { contentApi } from "@/lib/api";
 import apiClient from "@/lib/api/axiosInstance";
 import { getApiErrorMessage } from "@/lib/api/errors";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 import { HOME_SCREEN_ONLY_TAG } from "@/lib/contentTags";
 import type {
   AdminMusic,
@@ -167,6 +168,26 @@ function adaptEnvVisual(item: AdminEnvironmentVisual, goalsMap: Record<number, s
   };
 }
 
+/**
+ * Lists Sounds/Visuals without the Home Screen-only quick uploads, paginated correctly.
+ *
+ * The backend can't exclude a tag, so filtering one server page at a time left whole pages
+ * empty (the newest items are often Home Screen uploads). Instead, fetch every matching item
+ * (with the same filters), drop the Home Screen ones, then slice out the requested page.
+ * These libraries are small (tens to low hundreds of items), so this is a few requests.
+ */
+async function listExcludingHomeScreenOnly<T extends { tags?: string[] | null }>(
+  list: (params: Record<string, unknown>) => Promise<{ results: T[]; count: number; pages_count?: number }>,
+  params: Record<string, unknown>,
+  page: number,
+  pageSize: number,
+): Promise<{ pageItems: T[]; count: number }> {
+  const all = await fetchAllPages((p, size) => list({ ...params, page: p, size }));
+  const visible = all.filter((item) => !item.tags?.includes(HOME_SCREEN_ONLY_TAG));
+  const start = (page - 1) * pageSize;
+  return { pageItems: visible.slice(start, start + pageSize), count: visible.length };
+}
+
 // Mind id → cover URL (null = has none). Kept for the session so paging back doesn't refetch.
 const mindCoverCache = new Map<number, string | null>();
 
@@ -268,8 +289,7 @@ function ContentManagementPageInner() {
     const contentType = getContentType(activeTab);
     let direct: AdminCategory[] = [];
     try {
-      const res = await contentApi.categories.list({ size: 100, type: contentType });
-      direct = res.results ?? [];
+      direct = await fetchAllPages((page, size) => contentApi.categories.list({ page, size, type: contentType }));
     } catch {
       direct = [];
     }
@@ -287,9 +307,9 @@ function ContentManagementPageInner() {
     // still works while that's investigated. Won't surface a category with zero items yet.
     try {
       let items: Array<{ category?: number[]; mind_session_category?: number[]; category_names?: string | string[] }> = [];
-      if (activeTab === "Guided") items = (await contentApi.guidedSessions.list({ size: 100 })).results;
-      else if (activeTab === "Sounds") items = (await contentApi.envSounds.list({ size: 100 })).results;
-      else if (activeTab === "Visuals") items = (await contentApi.envVisuals.list({ size: 100 })).results;
+      if (activeTab === "Guided") items = await fetchAllPages((page, size) => contentApi.guidedSessions.list({ page, size }));
+      else if (activeTab === "Sounds") items = await fetchAllPages((page, size) => contentApi.envSounds.list({ page, size }));
+      else if (activeTab === "Visuals") items = await fetchAllPages((page, size) => contentApi.envVisuals.list({ page, size }));
 
       const seen = new Set<number>();
       const derived: AdminCategory[] = [];
@@ -314,11 +334,10 @@ function ContentManagementPageInner() {
   }, [fetchCategories]);
 
   useEffect(() => {
-    apiClient
-      .get<{ results: { id: number; name: string }[] }>("explore/goals/", { params: { size: 100 } })
-      .then((res) => {
+    fetchAllGoals()
+      .then((goals) => {
         const map: Record<number, string> = {};
-        for (const g of res.data.results ?? []) map[g.id] = g.name;
+        for (const g of goals) map[g.id] = g.name;
         setGoalsMap(map);
       })
       .catch(() => {});
@@ -345,14 +364,13 @@ function ContentManagementPageInner() {
           break;
         }
         case "Sounds": {
-          const res = await contentApi.envSounds.list(params);
           // Hide quick-uploads made from the Home Screen Environments composer (Settings) —
           // those are building blocks for one specific home screen, not curated library
           // content, and shouldn't mix into this list. See src/lib/contentTags.ts.
-          const visible = res.results.filter((item) => !item.tags?.includes(HOME_SCREEN_ONLY_TAG));
-          setData(visible.map((item) => adaptEnvSound(item, goalsMap)));
-          setTotalCount(res.count - (res.results.length - visible.length));
-          setTotalPages(res.pages_count ?? Math.ceil(res.count / PAGE_SIZE));
+          const { pageItems, count } = await listExcludingHomeScreenOnly(contentApi.envSounds.list, params, currentPage, PAGE_SIZE);
+          setData(pageItems.map((item) => adaptEnvSound(item, goalsMap)));
+          setTotalCount(count);
+          setTotalPages(Math.max(1, Math.ceil(count / PAGE_SIZE)));
           break;
         }
         case "Guided": {
@@ -363,12 +381,11 @@ function ContentManagementPageInner() {
           break;
         }
         case "Visuals": {
-          const res = await contentApi.envVisuals.list(params);
           // Same as Sounds above — hide Home Screen Environments quick-uploads.
-          const visible = res.results.filter((item) => !item.tags?.includes(HOME_SCREEN_ONLY_TAG));
-          setData(visible.map((item) => adaptEnvVisual(item, goalsMap)));
-          setTotalCount(res.count - (res.results.length - visible.length));
-          setTotalPages(res.pages_count ?? Math.ceil(res.count / PAGE_SIZE));
+          const { pageItems, count } = await listExcludingHomeScreenOnly(contentApi.envVisuals.list, params, currentPage, PAGE_SIZE);
+          setData(pageItems.map((item) => adaptEnvVisual(item, goalsMap)));
+          setTotalCount(count);
+          setTotalPages(Math.max(1, Math.ceil(count / PAGE_SIZE)));
           break;
         }
         case "Minds": {

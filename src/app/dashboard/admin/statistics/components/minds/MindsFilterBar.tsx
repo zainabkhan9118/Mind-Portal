@@ -4,6 +4,7 @@ import { Calendar, Target, Waves, Sun, Layers, RotateCcw, ChevronDown } from 'lu
 import apiClient from '@/lib/api/axiosInstance';
 import { contentApi } from '@/lib/api';
 import type { AnalyticsContentType, MindsAnalyticsParams } from '@/lib/api/types';
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 interface Option {
     id: number;
@@ -51,14 +52,14 @@ const MindsFilterBar: React.FC<MindsFilterBarProps> = ({ onFilterChange }) => {
     const containerRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        apiClient.get<{ results: Option[] }>('explore/goals/', { params: { size: 100 } })
-            .then((res) => setGoals(res.data.results ?? []))
+        fetchAllGoals<Option>()
+            .then(setGoals)
             .catch(() => {});
-        contentApi.states.list({ size: 100 })
-            .then((res) => setStates(res.results ?? []))
+        fetchAllPages((page, size) => contentApi.states.list({ page, size }))
+            .then(setStates)
             .catch(() => {});
-        contentApi.effects.list({ size: 100 })
-            .then((res) => setEffects(res.results ?? []))
+        fetchAllPages((page, size) => contentApi.effects.list({ page, size }))
+            .then(setEffects)
             .catch(() => {});
     }, []);
 

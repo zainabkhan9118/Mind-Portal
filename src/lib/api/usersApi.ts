@@ -18,6 +18,7 @@ import type {
     UserSearchResult,
     ExportTaskResponse,
 } from "./types";
+import { fetchAllPages } from "./fetchAll";
 
 /**
  * Users API Service
@@ -188,11 +189,17 @@ const usersApi = {
 
     /** List users who have submitted a Mind Expert application (pending_mind_expert=true). */
     getMindExpertApplications: async (params?: { size?: number }): Promise<{ count: number; results: ApiUser[] }> => {
-        const response = await apiClient.get<{ count: number; results: ApiUser[] }>(
-            "admin/users/",
-            { params: { mind_expert_pending: true, size: 50, ...params } },
-        );
-        return response.data;
+        if (params?.size) {
+            const response = await apiClient.get<{ count: number; results: ApiUser[] }>(
+                "admin/users/",
+                { params: { mind_expert_pending: true, ...params } },
+            );
+            return response.data;
+        }
+        // Every pending application, not just the first page
+        const results = await fetchAllPages((page, size) =>
+            apiClient.get<PaginatedResponse<ApiUser>>("admin/users/", { params: { mind_expert_pending: true, page, size } }).then(r => r.data));
+        return { count: results.length, results };
     },
 
     /** Approve a Mind Expert application. */

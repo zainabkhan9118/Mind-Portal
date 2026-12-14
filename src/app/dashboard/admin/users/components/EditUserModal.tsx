@@ -9,6 +9,7 @@ import accessLevelsApi, { accessLevelIds } from '@/lib/api/accessLevelsApi';
 import { getApiErrorMessage } from '@/lib/api/errors';
 import { isPastDay, todayLocal } from '@/lib/dates';
 import type { AccessLevel, ApiUser, Transaction } from '@/lib/api/types';
+import { fetchAllPages } from '@/lib/api/fetchAll';
 
 interface EditUserModalProps {
     isOpen: boolean;
@@ -106,9 +107,8 @@ const EditUserModal: React.FC<EditUserModalProps> = ({ isOpen, onClose, user, on
         let cancelled = false;
         setTxnLoading(true);
         setTxnError(null);
-        monetizationApi
-            .getTransactions({ user: user.id, size: 50 })
-            .then(res => { if (!cancelled) setTransactions(res.results ?? []); })
+        fetchAllPages((page, size) => monetizationApi.getTransactions({ user: user.id, page, size }))
+            .then(all => { if (!cancelled) setTransactions(all); })
             .catch(() => { if (!cancelled) setTxnError('Could not load payment history.'); })
             .finally(() => { if (!cancelled) setTxnLoading(false); });
         return () => { cancelled = true; };

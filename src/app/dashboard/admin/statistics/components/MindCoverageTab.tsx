@@ -4,6 +4,7 @@ import { Brain, Target, ChevronDown, ChevronUp, Check } from 'lucide-react';
 import apiClient from '@/lib/api/axiosInstance';
 import analyticsApi from '@/lib/api/analyticsApi';
 import type { MindCoverageRow } from '@/lib/api/types';
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 interface Goal {
     id: number;
@@ -20,9 +21,8 @@ const MindCoverageTab: React.FC = () => {
 
     // Fetch goals once
     useEffect(() => {
-        apiClient
-            .get<{ results: Goal[] }>('explore/goals/', { params: { size: 100 } })
-            .then((res) => setGoalsList(res.data.results ?? []))
+        fetchAllGoals<Goal>()
+            .then(setGoalsList)
             .catch(() => {});
     }, []);
 

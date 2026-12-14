@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { contentApi } from '@/lib/api';
 import apiClient from '@/lib/api/axiosInstance';
 import type { AnalyticsParams, AnalyticsContentType, ContentType } from '@/lib/api/types';
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 // ── Static taxonomy ────────────────────────────────────────────────────────
 
@@ -112,9 +113,8 @@ const OverviewFilterBar: React.FC<OverviewFilterBarProps> = ({
     useEffect(() => {
         Promise.all(
             CONTENT_TYPES.map((ct) =>
-                contentApi.categories
-                    .list({ type: CONTENT_TYPE_FOR_CATEGORIES[ct] as never, size: 200 })
-                    .then((res) => res.results.map((c): CatEntry => ({ id: c.id, name: c.name, group: ct })))
+                fetchAllPages((page, size) => contentApi.categories.list({ type: CONTENT_TYPE_FOR_CATEGORIES[ct] as never, page, size }), { pageSize: 200 })
+                    .then((list) => list.map((c): CatEntry => ({ id: c.id, name: c.name, group: ct })))
             )
         )
             .then((results) => setAllCategories(results.flat()))
@@ -123,9 +123,8 @@ const OverviewFilterBar: React.FC<OverviewFilterBarProps> = ({
 
     // Fetch real goals on mount (previously a hardcoded, id-less list — needed real ids to filter by)
     useEffect(() => {
-        apiClient
-            .get<{ results: GoalEntry[] }>('explore/goals/', { params: { size: 100 } })
-            .then((res) => setGoalsList(res.data.results ?? []))
+        fetchAllGoals<GoalEntry>()
+            .then(setGoalsList)
             .catch(() => {});
     }, []);
 
@@ -136,9 +135,8 @@ const OverviewFilterBar: React.FC<OverviewFilterBarProps> = ({
         if (selectedCatObjs.length === 0) { setSubCatPool([]); return; }
         Promise.all(
             selectedCatObjs.map((cat) =>
-                contentApi.subCategories
-                    .list({ type: CONTENT_TYPE_FOR_CATEGORIES[cat.group] as ContentType, category: cat.id, size: 200 })
-                    .then((res) => res.results.map((s): SubCatEntry => ({ id: s.id, name: s.name, parentName: cat.name })))
+                fetchAllPages((page, size) => contentApi.subCategories.list({ type: CONTENT_TYPE_FOR_CATEGORIES[cat.group] as ContentType, category: cat.id, page, size }), { pageSize: 200 })
+                    .then((list) => list.map((s): SubCatEntry => ({ id: s.id, name: s.name, parentName: cat.name })))
             )
         )
             .then((results) => setSubCatPool(results.flat()))

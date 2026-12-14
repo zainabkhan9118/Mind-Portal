@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { ChevronLeft, X, SlidersHorizontal } from "lucide-react";
 import apiClient from "@/lib/api/axiosInstance";
 import type { ContentType } from "@/lib/api/types";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 // ── Content types ──────────────────────────────────────────────────────────
 
@@ -107,8 +108,8 @@ const StatisticsFilter: React.FC<Props> = ({ isOpen, onClose, onApply, showTimeS
     useEffect(() => {
         if (!isOpen) return;
         setIsLoadingGoals(true);
-        apiClient.get<{ results: ApiGoal[] }>('explore/goals/', { params: { size: 100 } })
-            .then(r => setApiGoals(r.data.results ?? []))
+        fetchAllGoals<ApiGoal>()
+            .then(setApiGoals)
             .catch(() => {})
             .finally(() => setIsLoadingGoals(false));
     }, [isOpen]);
@@ -125,10 +126,10 @@ const StatisticsFilter: React.FC<Props> = ({ isOpen, onClose, onApply, showTimeS
         setIsLoadingCategories(true);
         Promise.all(
             types.map(type =>
-                apiClient.get<{ results: { id: number; name: string; item_count: number }[] }>(
+                fetchAllPages((page, size) => apiClient.get<{ results?: { id: number; name: string; item_count: number }[]; count?: number; pages_count?: number; next?: string | null }>(
                     'admin/content/categories/',
-                    { params: { type, size: 100 } }
-                ).then(r => (r.data.results ?? []).map(c => ({ ...c, contentType: type })))
+                    { params: { type, page, size } }
+                ).then(r => r.data)).then(list => list.map(c => ({ ...c, contentType: type })))
             )
         )
             .then(results => setApiCategories(results.flat()))
@@ -145,12 +146,12 @@ const StatisticsFilter: React.FC<Props> = ({ isOpen, onClose, onApply, showTimeS
         setIsLoadingSubCategories(true);
         Promise.all(
             types.map(type => {
-                const params: Record<string, unknown> = { type, size: 100 };
+                const params: Record<string, unknown> = { type };
                 if (selectedCatIds.length === 1) params.category = selectedCatIds[0];
-                return apiClient.get<{ results: ApiSubCategory[] }>(
+                return fetchAllPages((page, size) => apiClient.get<{ results?: ApiSubCategory[]; count?: number; pages_count?: number; next?: string | null }>(
                     'admin/content/sub-categories/',
-                    { params }
-                ).then(r => r.data.results ?? []);
+                    { params: { ...params, page, size } }
+                ).then(r => r.data));
             })
         )
             .then(results => {

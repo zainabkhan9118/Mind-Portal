@@ -7,11 +7,11 @@ import Label from "@/components/form/Label";
 import { ValidationItemData } from "./ValidationItem";
 import contentApi from "@/lib/api/contentApi";
 import usersApi from "@/lib/api/usersApi";
-import apiClient from "@/lib/api/axiosInstance";
 import GoalSelector from "@/app/dashboard/admin/content/components/AddMusicModal/GoalSelector";
 import StateEffectSelector from "@/app/dashboard/admin/content/components/AddMusicModal/StateEffectSelector";
 import type { ContentVisibility, UserSearchResult } from "@/lib/api/types";
 import { isPastDateTime, nowLocalTime, todayLocal } from "@/lib/dates";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 interface MindReviewModalProps {
     isOpen: boolean;
@@ -57,12 +57,11 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
     // Load taxonomy lists + the Mind's current values when the modal opens
     useEffect(() => {
         if (!isOpen || !item) return;
-        apiClient
-            .get<{ results: Taxonomy[] }>("explore/goals/", { params: { size: 100 } })
-            .then(res => setGoalsList(res.data.results ?? []))
+        fetchAllGoals<Taxonomy>()
+            .then(setGoalsList)
             .catch(() => {});
-        contentApi.states.list({ size: 100 }).then(res => setStatesList(res.results ?? [])).catch(() => {});
-        contentApi.effects.list({ size: 100 }).then(res => setEffectsList(res.results ?? [])).catch(() => {});
+        fetchAllPages((page, size) => contentApi.states.list({ page, size })).then(setStatesList).catch(() => {});
+        fetchAllPages((page, size) => contentApi.effects.list({ page, size })).then(setEffectsList).catch(() => {});
         contentApi.minds
             .get(Number(item.id))
             .then(mind => {

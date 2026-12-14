@@ -20,6 +20,7 @@ import TopStatePathwaysCard from './minds/TopStatePathwaysCard';
 import StateResponseOverviewCard from './minds/StateResponseOverviewCard';
 import SelectedMindPanel from './minds/SelectedMindPanel';
 import MindPerformanceTable from './minds/MindPerformanceTable';
+import { fetchAllPages } from "@/lib/api/fetchAll";
 
 interface MindsTabProps {
     /** Jumps the parent page to the "Mind Coverage" tab, used by the "Top State Pathways" card's "See All" link. */
@@ -117,10 +118,9 @@ const MindsTab: React.FC<MindsTabProps> = ({ onNavigateToMindCoverage }) => {
     // Mind Performance table
     useEffect(() => {
         setIsPerformanceLoading(true);
-        analyticsApi.getMindsPerformance({ ...filterParams, size: 100 })
-            .then((res) => {
-                setPerformanceRows(res.results ?? []);
-            })
+        // All pages: the exact-components filter below runs client-side
+        fetchAllPages((page, size) => analyticsApi.getMindsPerformance({ ...filterParams, page, size }))
+            .then(setPerformanceRows)
             .catch(() => setPerformanceRows([]))
             .finally(() => setIsPerformanceLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps

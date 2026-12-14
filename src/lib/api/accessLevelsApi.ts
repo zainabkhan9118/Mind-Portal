@@ -8,6 +8,7 @@ import type {
     AILimitsSettings,
     UserAccessLevelRef,
 } from "./types";
+import { fetchAllPages } from "./fetchAll";
 
 /**
  * Access Levels API
@@ -23,8 +24,8 @@ const accessLevelsApi = {
 
     /** Every level (for pickers). */
     listAll: async (): Promise<AccessLevel[]> => {
-        const response = await apiClient.get<PaginatedResponse<AccessLevel>>("admin/access-levels/", { params: { size: 200, ordering: "name" } });
-        return response.data.results ?? [];
+        return fetchAllPages((page, size) =>
+            apiClient.get<PaginatedResponse<AccessLevel>>("admin/access-levels/", { params: { page, size, ordering: "name" } }).then(r => r.data));
     },
 
     create: async (data: AccessLevelInput): Promise<AccessLevel> => {

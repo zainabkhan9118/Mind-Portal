@@ -4,6 +4,7 @@ import type { AdminEnvironmentVisual, AdminEnvironmentSound } from "@/lib/api/ty
 import type { SavedEnvironment } from "./types";
 import { DEFAULT_VOLUME } from "./constants";
 import { HOME_SCREEN_ONLY_TAG } from "@/lib/contentTags";
+import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
 
 type RawApiEnvironment = {
     id: number;
@@ -28,28 +29,21 @@ export function useHomeScreenEnvironmentsData() {
         // Only the Home Screen Environments composer's own quick-uploads should be
         // pickable here — Content Management's curated library is a separate pool and
         // shouldn't surface in this picker. See src/lib/contentTags.ts.
-        // Fetching a larger page here (rather than the old size: 20) since we're now
-        // filtering client-side — a small page could miss tagged items sitting further
-        // back in an untagged majority.
-        contentApi.envVisuals
-            .list({ status: "published", size: 100 })
-            .then((res) => setEnvVisuals((res.results ?? []).filter((v) => v.tags?.includes(HOME_SCREEN_ONLY_TAG))))
+        // Fetch every page: we filter client-side, so a single capped page could miss
+        // tagged items sitting further back.
+        fetchAllPages((page, size) => contentApi.envVisuals.list({ status: "published", page, size }))
+            .then((all) => setEnvVisuals(all.filter((v) => v.tags?.includes(HOME_SCREEN_ONLY_TAG))))
             .catch(() => {})
             .finally(() => setLoadingVisuals(false));
 
-        contentApi.envSounds
-            .list({ status: "published", size: 20 })
-            .then((res) => setEnvSounds(res.results ?? []))
+        fetchAllPages((page, size) => contentApi.envSounds.list({ status: "published", page, size }))
+            .then(setEnvSounds)
             .catch(() => {})
             .finally(() => setLoadingSounds(false));
 
         // Fetch goals so uploads can include the required goals[] field
-        apiClient.get<{ results?: { id: number }[] } | { id: number }[]>("explore/goals/", { params: { size: 100 } })
-            .then((res) => {
-                const data = res.data;
-                const items = Array.isArray(data) ? data : (data.results ?? []);
-                setGoalIds(items.map((g) => g.id));
-            })
+        fetchAllGoals<{ id: number }>()
+            .then((items) => setGoalIds(items.map((g) => g.id)))
             .catch(() => {});
 
         // Try to load previously saved environments
