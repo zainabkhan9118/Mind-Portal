@@ -101,6 +101,12 @@ const contentApi = {
         return response.data;
     },
 
+    /** Approve or reject a Mind submitted as a Mind Player Original candidate. A normal
+     * status PATCH is refused for candidates ("Use the Original review endpoint"). */
+    reviewOriginal: async (id: number, data: { is_approved: boolean; rejection_reason?: string | null }): Promise<void> => {
+        await apiClient.post(`admin/content/minds/${id}/approve-original/`, data);
+    },
+
     /** Partial update of one item of any content type — used by bulk actions
      * (status / scheduled date / access). */
     patchItem: async (

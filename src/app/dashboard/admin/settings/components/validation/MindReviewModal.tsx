@@ -12,6 +12,7 @@ import StateEffectSelector from "@/app/dashboard/admin/content/components/AddMus
 import type { ContentVisibility, UserSearchResult } from "@/lib/api/types";
 import { isPastDateTime, nowLocalTime, todayLocal } from "@/lib/dates";
 import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
+import { getApiErrorMessage } from "@/lib/api/errors";
 
 interface MindReviewModalProps {
     isOpen: boolean;
@@ -53,6 +54,9 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
     const [secondaryStates, setSecondaryStates] = useState<number[]>([]);
     const [primaryEffect, setPrimaryEffect] = useState<number | null>(null);
     const [secondaryEffects, setSecondaryEffects] = useState<number[]>([]);
+    // Submitted as a Mind Player Original candidate → must be approved/rejected via the Original review endpoint
+    const [isOriginalCandidate, setIsOriginalCandidate] = useState(false);
+    const [rejectionReason, setRejectionReason] = useState("");
 
     // Load taxonomy lists + the Mind's current values when the modal opens
     useEffect(() => {
@@ -71,6 +75,7 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
                 setSecondaryStates(mind.secondary_states ?? []);
                 setPrimaryEffect(mind.primary_effect ?? null);
                 setSecondaryEffects(mind.secondary_effects ?? []);
+                setIsOriginalCandidate(!!mind.is_original_candidate && mind.original_approval_status !== "approved");
             })
             .catch(() => setError("Could not load this Mind's goals, states and effects."));
     }, [isOpen, item]);
@@ -86,6 +91,8 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
             setSecondaryStates([]);
             setPrimaryEffect(null);
             setSecondaryEffects([]);
+            setIsOriginalCandidate(false);
+            setRejectionReason("");
             setVisibility("all");
             setPublishDate("");
             setPublishTime("");
@@ -127,7 +134,8 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
     const buildPublishedAt = () => {
         if (!publishDate) return undefined;
         const time = publishTime || "00:00";
-        return `${publishDate}T${time}:00`;
+        // Send as UTC ISO so the backend reads the admin's local time correctly
+        return new Date(`${publishDate}T${time}:00`).toISOString();
     };
 
     const handleApprove = async () => {
@@ -139,8 +147,30 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
         setError(null);
         setIsSubmitting(true);
         try {
+            if (isOriginalCandidate) {
+                // 1) Save the taxonomy + visibility (no status: the backend refuses a status change for candidates)
+                const taxonomy: Parameters<typeof contentApi.approveContent>[2] = {
+                    visibility,
+                    primary_goal: primaryGoal,
+                    secondary_goals: secondaryGoals,
+                    goals: [primaryGoal, ...secondaryGoals],
+                    primary_state: primaryState,
+                    secondary_states: secondaryStates,
+                    primary_effect: primaryEffect,
+                    secondary_effects: secondaryEffects,
+                };
+                if (visibility === "restricted") taxonomy.allowed_user_ids = allowedUsers.map(u => u.id);
+                await contentApi.approveContent("minds", Number(item.id), taxonomy);
+                // 2) Approve it as a Mind Player Original (this publishes it)
+                await contentApi.reviewOriginal(Number(item.id), { is_approved: true });
+                onApproved?.(item.id);
+                onClose();
+                return;
+            }
             const payload: Parameters<typeof contentApi.approveContent>[2] = {
-                status: "published",
+                // A future publish date = Scheduled, which the backend stores as "review" + published_at.
+                // Sending "published" with a future date is rejected with a 400 validation error.
+                status: publishDate ? "review" : "published",
                 visibility,
                 primary_goal: primaryGoal,
                 secondary_goals: secondaryGoals,
@@ -157,8 +187,8 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
             await contentApi.approveContent("minds", Number(item.id), payload);
             onApproved?.(item.id);
             onClose();
-        } catch {
-            setError("Failed to approve. Please try again.");
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Failed to approve. Please try again."));
         } finally {
             setIsSubmitting(false);
         }
@@ -169,11 +199,15 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
         setError(null);
         setIsRejecting(true);
         try {
-            await contentApi.approveContent("minds", Number(item.id), { status: "archived" });
+            if (isOriginalCandidate) {
+                await contentApi.reviewOriginal(Number(item.id), { is_approved: false, rejection_reason: rejectionReason.trim() || null });
+            } else {
+                await contentApi.approveContent("minds", Number(item.id), { status: "archived" });
+            }
             onRejected?.(item.id);
             onClose();
-        } catch {
-            setError("Failed to reject. Please try again.");
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Failed to reject. Please try again."));
         } finally {
             setIsRejecting(false);
         }
@@ -326,7 +360,26 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
                         </div>
                     )}
 
+                    {isOriginalCandidate && (
+                        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200/60 dark:border-amber-800/40 space-y-3">
+                            <p className="text-sm text-amber-800 dark:text-amber-300">
+                                <span className="font-semibold">Mind Player Original candidate.</span> The creator submitted this Mind to become an official Original.
+                                Approving makes it an Original and publishes it straight away (Originals can&apos;t be scheduled).
+                            </p>
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-bold text-gray-700 dark:text-gray-300">Reason if rejecting (optional, shared with the creator)</Label>
+                                <textarea
+                                    value={rejectionReason}
+                                    onChange={e => setRejectionReason(e.target.value)}
+                                    rows={2}
+                                    className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-2 focus:ring-purple-500/20"
+                                />
+                            </div>
+                        </div>
+                    )}
+
                     {/* Schedule Publishing */}
+                    {!isOriginalCandidate && (
                     <div className="bg-blue-50/30 dark:bg-blue-900/10 p-6 rounded-2xl border border-blue-100/50 dark:border-blue-900/30 space-y-4">
                         <div className="flex items-center gap-2">
                             <Calendar className="w-4 h-4 text-purple-600" />
@@ -360,6 +413,7 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
                             </div>
                         </div>
                     </div>
+                    )}
 
                     {error && (
                         <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
@@ -385,7 +439,7 @@ const MindReviewModal: React.FC<MindReviewModalProps> = ({ isOpen, onClose, item
                             disabled={isSubmitting || isRejecting || (visibility === "restricted" && allowedUsers.length === 0) || primaryGoal == null || primaryState == null || primaryEffect == null}
                             className="px-6 bg-[#9810FA] hover:bg-[#8000E0] text-white rounded-xl py-2.5 h-auto font-semibold border-none shadow-lg shadow-purple-500/20 disabled:opacity-50"
                         >
-                            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Approve & Schedule"}
+                            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : isOriginalCandidate ? "Approve as Original" : publishDate ? "Approve & Schedule" : "Approve & Publish"}
                         </Button>
                     </div>
                 </div>

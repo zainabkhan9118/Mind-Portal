@@ -532,6 +532,9 @@ export interface AdminEnvironmentVisual {
 
 export interface AdminMind {
     id: number;
+    /** Creator submitted this Mind to become an official Mind Player Original. */
+    is_original_candidate?: boolean;
+    original_approval_status?: string;
     name: string;
     description?: string | null;
     /** Cover image. ⚠️ Not yet returned/accepted by the admin Minds endpoint — see BACKEND_REQUESTS.md item 12. */
@@ -571,7 +574,7 @@ export interface AllowedUser {
 }
 
 export interface ContentApprovalRequest {
-    status: ContentStatus;
+    status?: ContentStatus;
     visibility?: ContentVisibility;
     is_premium?: boolean;
     allowed_user_ids?: number[];

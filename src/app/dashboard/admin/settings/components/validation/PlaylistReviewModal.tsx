@@ -10,6 +10,7 @@ import usersApi from "@/lib/api/usersApi";
 import type { ContentVisibility, UserSearchResult, AdminCategory, ContentType } from "@/lib/api/types";
 import { isPastDateTime, nowLocalTime, todayLocal } from "@/lib/dates";
 import { fetchAllGoals, fetchAllPages } from "@/lib/api/fetchAll";
+import { getApiErrorMessage } from "@/lib/api/errors";
 
 const KIND_META: Record<string, { label: string; categoryType: ContentType; categoryField: string; icon: typeof Music2 }> = {
     "music": { label: "Music", categoryType: "music", categoryField: "music_category", icon: Music2 },
@@ -115,7 +116,8 @@ const PlaylistReviewModal: React.FC<PlaylistReviewModalProps> = ({ isOpen, onClo
     const buildPublishedAt = () => {
         if (!publishDate) return undefined;
         const time = publishTime || "00:00";
-        return `${publishDate}T${time}:00`;
+        // Send as UTC ISO so the backend reads the admin's local time correctly
+        return new Date(`${publishDate}T${time}:00`).toISOString();
     };
 
     const handleApprove = async () => {
@@ -125,7 +127,9 @@ const PlaylistReviewModal: React.FC<PlaylistReviewModalProps> = ({ isOpen, onClo
         setIsSubmitting(true);
         try {
             const payload: Parameters<typeof contentApi.approveContent>[2] = {
-                status: "published",
+                // A future publish date = Scheduled, which the backend stores as "review" + published_at.
+                // Sending "published" with a future date is rejected with a 400 validation error.
+                status: publishDate ? "review" : "published",
                 visibility,
             };
             const publishedAt = buildPublishedAt();
@@ -137,8 +141,8 @@ const PlaylistReviewModal: React.FC<PlaylistReviewModalProps> = ({ isOpen, onClo
             await contentApi.approveContent(item.contentKind ?? "music", Number(item.id), payload);
             onApproved?.(item.id);
             onClose();
-        } catch {
-            setError("Failed to approve. Please try again.");
+        } catch (err) {
+            setError(getApiErrorMessage(err, "Failed to approve. Please try again."));
         } finally {
             setIsSubmitting(false);
         }

@@ -44,6 +44,13 @@ const ContentValidation: React.FC = () => {
     const [isMindModalOpen, setIsMindModalOpen] = useState(false);
     const [isPlaylistModalOpen, setIsPlaylistModalOpen] = useState(false);
 
+    // "review" means both "waiting for validation" and "approved, scheduled to publish" (review + a
+    // published_at date). Only the first belongs in this queue — scheduled items are already approved.
+    const pendingOnly = <T extends { published_at?: string | null }>(results: T[]) => {
+        const pending = results.filter(r => !r.published_at);
+        return { results: pending, count: pending.length };
+    };
+
     useEffect(() => {
         Promise.all([
             // Using the type-specific `admin/content/minds/` endpoint directly, NOT the
@@ -51,17 +58,17 @@ const ContentValidation: React.FC = () => {
             // 16 Sept 2026 that the combined endpoint's `type=minds&status=review` filter
             // returns 0 results despite matching Minds existing, while this dedicated
             // endpoint filters correctly. See API_SPEC.md for the backend bug report.
-            fetchAllPages((page, size) => contentApi.minds.list({ status: 'review', page, size })).then(results => ({ results, count: results.length })),
+            fetchAllPages((page, size) => contentApi.minds.list({ status: 'review', page, size })).then(pendingOnly),
             // "Playlist" validation covers Admin-created content in the Music, Guided
             // Sessions, Env Sound, or Env Visual catalogs (e.g. a Music playlist under
             // "Piano", a Guided playlist under "Meditation") — all four go through the
             // same review → publish flow. Also using the type-specific endpoints here
             // rather than the generic combined `admin/content/` one, given it's confirmed
             // broken for `type=minds` — same risk hasn't been ruled out for these types.
-            fetchAllPages((page, size) => contentApi.music.list({ status: 'review', page, size })).then(results => ({ results, count: results.length })),
-            fetchAllPages((page, size) => contentApi.guidedSessions.list({ status: 'review', page, size })).then(results => ({ results, count: results.length })),
-            fetchAllPages((page, size) => contentApi.envSounds.list({ status: 'review', page, size })).then(results => ({ results, count: results.length })),
-            fetchAllPages((page, size) => contentApi.envVisuals.list({ status: 'review', page, size })).then(results => ({ results, count: results.length })),
+            fetchAllPages((page, size) => contentApi.music.list({ status: 'review', page, size })).then(pendingOnly),
+            fetchAllPages((page, size) => contentApi.guidedSessions.list({ status: 'review', page, size })).then(pendingOnly),
+            fetchAllPages((page, size) => contentApi.envSounds.list({ status: 'review', page, size })).then(pendingOnly),
+            fetchAllPages((page, size) => contentApi.envVisuals.list({ status: 'review', page, size })).then(pendingOnly),
             usersApi.getMindExpertApplications(),
         ]).then(([mindsRes, musicRes, guidedRes, soundsRes, visualsRes, mindExpertsRes]) => {
             const mindItems = (mindsRes.results as AdminMind[]).map((item): ValidationItemData => ({
