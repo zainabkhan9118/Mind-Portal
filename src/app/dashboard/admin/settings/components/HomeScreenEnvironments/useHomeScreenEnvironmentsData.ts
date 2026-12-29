@@ -47,11 +47,11 @@ export function useHomeScreenEnvironmentsData() {
             .catch(() => {});
 
         // Try to load previously saved environments
-        apiClient.get("explore/home-screen-environments/")
-            .then((res) => {
-                const raw: RawApiEnvironment[] = Array.isArray(res.data)
-                    ? res.data
-                    : (res.data as { results?: RawApiEnvironment[] }).results ?? [];
+        // Every page: saving replaces the whole active set, so an environment
+        // missed on a later page would be silently deactivated on save.
+        fetchAllPages<RawApiEnvironment>((page, size) =>
+            apiClient.get("explore/home-screen-environments/", { params: { page, size } }).then((res) => res.data))
+            .then((raw) => {
 
                 const mapped: SavedEnvironment[] = raw
                     .filter((e) => e.env_visuals?.length > 0)
@@ -65,7 +65,11 @@ export function useHomeScreenEnvironmentsData() {
                     }));
 
                 setSavedEnvironments(mapped);
-                const activeIds = raw.filter((e) => e.is_active).map((e) => e.id);
+                // Only count environments we actually list. An environment whose
+                // visual was deleted is hidden above, so it must not be counted
+                // (or re-saved) as active either.
+                const listedIds = new Set(mapped.map((e) => e.id));
+                const activeIds = raw.filter((e) => e.is_active && listedIds.has(e.id)).map((e) => e.id);
                 if (activeIds.length > 0) setActiveEnvIds(new Set(activeIds));
             })
             .catch(() => {}); // endpoint may not exist yet
