@@ -71,15 +71,30 @@ export default function CommunityPage() {
         fetchAllSessions().then(setSessions).catch(console.error);
     }, []);
 
+    const filteredGroups = React.useMemo(
+        () => groups.filter((g) => g.name.toLowerCase().includes(searchTerm.toLowerCase())),
+        [searchTerm, groups],
+    );
+
+    const filteredSessions = React.useMemo(
+        () => sessions.filter((s) =>
+            s.title.toLowerCase().includes(sessionSearch.toLowerCase()) ||
+            (s.group_name ?? "").toLowerCase().includes(sessionSearch.toLowerCase())
+        ),
+        [sessionSearch, sessions],
+    );
+
+    // Bulk selection only covers rows the current search shows, so a delete can
+    // never hit groups/sessions that are selected but hidden.
     const groupBulk = useBulkDelete({
-        items: groups,
+        items: filteredGroups,
         label: g => g.name,
         noun: { one: "group", many: "groups" },
         deleteMany: ids => communityApi.bulkDeleteGroups(ids),
         onDone: reloadGroups,
     });
     const sessionBulk = useBulkDelete({
-        items: sessions,
+        items: filteredSessions,
         label: s => s.title,
         noun: { one: "session", many: "sessions" },
         deleteMany: ids => communityApi.bulkDeleteSessions(ids),
@@ -111,19 +126,6 @@ export default function CommunityPage() {
 
     const fmt = (n: number | undefined | null) =>
         n != null ? n.toLocaleString() : "–";
-
-    const filteredGroups = React.useMemo(
-        () => groups.filter((g) => g.name.toLowerCase().includes(searchTerm.toLowerCase())),
-        [searchTerm, groups],
-    );
-
-    const filteredSessions = React.useMemo(
-        () => sessions.filter((s) =>
-            s.title.toLowerCase().includes(sessionSearch.toLowerCase()) ||
-            (s.group_name ?? "").toLowerCase().includes(sessionSearch.toLowerCase())
-        ),
-        [sessionSearch, sessions],
-    );
 
     const topGroups = React.useMemo(() => filteredGroups.slice(0, TOP_N), [filteredGroups]);
     const topSessions = React.useMemo(() => filteredSessions.slice(0, TOP_N), [filteredSessions]);

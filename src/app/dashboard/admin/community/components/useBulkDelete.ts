@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CommunityBulkDeleteResponse } from "@/lib/api/types";
 
 interface Named { id: number }
@@ -20,6 +20,17 @@ export function useBulkDelete<T extends Named>(opts: {
     const [isRunning, setIsRunning] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+    // Drop selected ids that are no longer listed (hidden by search, or deleted
+    // and gone after a reload), so the count and the delete match what's on screen.
+    useEffect(() => {
+        setSelectedIds(prev => {
+            if (prev.size === 0) return prev;
+            const listed = new Set(items.map(i => i.id));
+            const next = new Set([...prev].filter(id => listed.has(id)));
+            return next.size === prev.size ? prev : next;
+        });
+    }, [items]);
 
     const toggle = useCallback((id: number) => {
         setSelectedIds(prev => {
